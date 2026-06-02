@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Gestión Estudiantil y Asistencia QR</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+
+    <style>
+        /* Estilos personalizados para FullCalendar y transiciones */
+        .fc { max-height: 500px; font-size: 0.9rem; }
+        .fc-toolbar-title { font-size: 1.2rem !important; font-weight: bold; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans">
+
+    <nav class="bg-blue-700 text-white shadow-lg">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <i class="fa-solid fa-graduation-cap text-3xl"></i>
+                <span class="text-xl font-bold tracking-wider">EduControl Pro</span>
+            </div>
+            <div class="flex space-x-2 mt-2 sm:mt-0">
+                <button onclick="switchTab('estudiantes')" id="btn-tab-estudiantes" class="tab-btn bg-blue-800 hover:bg-blue-900 px-4 py-2 rounded-lg font-medium transition flex items-center gap-2">
+                    <i class="fa-solid fa-users"></i> Estudiantes
+                </button>
+                <button onclick="switchTab('asistencia')" id="btn-tab-asistencia" class="tab-btn hover:bg-blue-600 px-4 py-2 rounded-lg font-medium transition flex items-center gap-2">
+                    <i class="fa-solid fa-calendar-check"></i> Asistencia & QR
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+
+        <section id="tab-estudiantes" class="tab-content active">
+            <div class="bg-white rounded-xl shadow-md p-6 mb-6">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+                    <div>
+                        <h2 class="text-2xl font-bold text-gray-800">Padrón de Estudiantes</h2>
+                        <p class="text-sm text-gray-500">Registra, edita, elimina y gestiona los datos de los alumnos.</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 w-full sm:w-auto">
+                        <button onclick="nuevoEstudianteModal()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg font-medium transition flex items-center gap-2 shadow w-full sm:w-auto justify-center">
+                            <i class="fa-solid fa-user-plus"></i> Registrar Alumno
+                        </button>
+                        <button onclick="exportarBackup()" class="bg-gray-800 hover:bg-gray-900 text-white px-4 py-2 rounded-lg font-medium transition flex items-center gap-2 shadow w-full sm:w-auto justify-center">
+                            <i class="fa-solid fa-download"></i> Exportar Backup (JS)
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <div class="relative max-w-md">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-gray-400">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                        </span>
+                        <input type="text" id="txtBuscar" oninput="filtrarEstudiantes()" class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm" placeholder="Buscar por DNI, Nombres o Apellidos...">
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto border border-gray-200 rounded-lg">
+                    <table class="min-w-full divide-y divide-gray-200 text-sm text-left">
+                        <thead class="bg-gray-50 text-gray-700 font-semibold uppercase text-xs">
+                            <tr>
+                                <th class="px-4 py-3">DNI</th>
+                                <th class="px-4 py-3">Apellidos y Nombres</th>
+                                <th class="px-4 py-3 text-center">Género</th>
+                                <th class="px-4 py-3 text-center">Edad</th>
+                                <th class="px-4 py-3">Teléfono</th>
+                                <th class="px-4 py-3 text-center">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaEstudiantesBody" class="divide-y divide-gray-200 bg-white text-gray-600">
+                            </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+
+        <section id="tab-asistencia" class="tab-content">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                
+                <div class="space-y-6 lg:col-span-1">
+                    <div class="bg-white rounded-xl shadow-md p-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
+                            <i class="fa-solid fa-qrcode text-blue-600"></i> Lector QR de Asistencia
+                        </h3>
+                        <p class="text-xs text-gray-500 mb-4">Apunta el código QR del alumno (debe contener el número de DNI) frente a la cámara.</p>
+                        
+                        <div id="reader" class="bg-gray-100 rounded-lg overflow-hidden border border-dashed border-gray-300" style="width: 100%;"></div>
+                        
+                        <div class="mt-4 flex gap-2">
+                            <button onclick="encenderCamara()" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-3 rounded-lg transition text-center">
+                                <i class="fa-solid fa-camera mr-1"></i> Iniciar Cámara
+                            </button>
+                            <button onclick="detenerCamara()" class="flex-1 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold py-2 px-3 rounded-lg transition text-center">
+                                <i class="fa-solid fa-video-slash mr-1"></i> Apagar
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-md p-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-2 flex items-center gap-2">
+                            <i class="fa-solid fa-pen-to-square text-amber-600"></i> Registro Manual / Estado
+                        </h3>
+                        <p class="text-xs text-gray-500 mb-4">Registra o altera la asistencia de un alumno de forma directa.</p>
+                        
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Seleccionar Alumno:</label>
+                                <select id="selectAsistenciaAlumno" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                    </select>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-600 mb-1">Fecha:</label>
+                                    <input type="date" id="fechaAsistencia" class="w-full p-2 border border-gray-300 rounded-lg text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-600 mb-1">Estado:</label>
+                                    <select id="estadoAsistencia" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white">
+                                        <option value="Presente">Presente ✔️</option>
+                                        <option value="Tardanza">Tardanza ⏳</option>
+                                        <option value="Falta">Falta ❌</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button onclick="guardarAsistenciaManual()" class="w-full bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold py-2 rounded-lg transition shadow">
+                                <i class="fa-solid fa-floppy-disk mr-1"></i> Guardar Registro
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="bg-white rounded-xl shadow-md p-6">
+                        <h3 class="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                            <i class="fa-solid fa-calendar-days text-indigo-600"></i> Calendario de Control de Asistencias
+                        </h3>
+                        <div id="calendar"></div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // BASE DE DATOS INICIAL (20 REGISTROS ORIGINALES)
+        // ==========================================
+        let listaEstudiantes = [
+            { dni: "71234567", nombres: "Carlos Alberto", apellidos: "Mendoza Ruiz", genero: "M", edad: 20, telefono: "912345678" },
+            { dni: "72345678", nombres: "Ana Lucía", apellidos: "Palomino Quispe", genero: "F", edad: 19, telefono: "923456789" },
+            { dni: "73456789", nombres: "Luis Fernando", apellidos: "Gutiérrez Huamán", genero: "M", edad: 21, telefono: "934567890" },
+            { dni: "74567890", nombres: "María Fernanda", apellidos: "Flores Cárdenas", genero: "F", edad: 22, telefono: "945678901" },
+            { dni: "75678901", nombres: "Jorge Luis", apellidos: "Ramirez Sulca", genero: "M", edad: 18, telefono: "956789012" },
+            { dni: "76789012", nombres: "Diana Marcela", apellidos: "Rojas Castillo", genero: "F", edad: 20, telefono: "967890123" },
+            { dni: "77654321", nombres: "Kevin Antony", apellidos: "Morales Vega", genero: "M", edad: 23, telefono: "978901234" },
+            { dni: "70987654", nombres: "Sofía Beatriz", apellidos: "Alarcón Torres", genero: "F", edad: 19, telefono: "989012345" },
+            { dni: "48765432", nombres: "Diego Alonso", apellidos: "Castro Medina", genero: "M", edad: 24, telefono: "990123456" },
+            { dni: "47654321", nombres: "Camila Belén", apellidos: "Espinoza Chávez", genero: "F", edad: 21, telefono: "911223344" },
+            { dni: "46543210", nombres: "Juan Carlos", apellidos: "Tello Benítez", genero: "M", edad: 22, telefono: "922334455" },
+            { dni: "45432109", nombres: "Valeria Nicole", apellidos: "Paredes Suárez", genero: "F", edad: 18, telefono: "933445566" },
+            { dni: "44321098", nombres: "Christian Omar", apellidos: "Romero Delgado", genero: "M", edad: 20, telefono: "944556677" },
+            { dni: "43210987", nombres: "Andrea Carolina", apellidos: "Villanueva Peña", genero: "F", edad: 25, telefono: "955667788" },
+            { dni: "42109876", nombres: "Gabriel Eduardo", apellidos: "Navarro Solís", genero: "M", edad: 19, telefono: "966778899" },
+            { dni: "41098765", nombres: "Claudia Inés", apellidos: "Salazar Fuentes", genero: "F", edad: 21, telefono: "977889900" },
+            { dni: "70123456", nombres: "Rodrigo Iván", apellidos: "Vargas Peralta", genero: "M", edad: 22, telefono: "988990011" },
+            { dni: "71134256", nombres: "Natalia Edith", apellidos: "Campos Miranda", genero: "F", edad: 20, telefono: "999001122" },
+            { dni: "72245367", nombres: "Mateo Alejandro", apellidos: "Silva Guerrero", genero: "M", edad: 23, telefono: "913579246" },
+            { dni: "73356478", nombres: "Daniela Alejandra", apellidos: "Córdoba Ortiz", genero: "F", edad: 18, telefono: "924680135" }
+        ];
+
+        // Base de datos de asistencias estructurada
+        let listaAsistencias = [];
+
+        // Variables Globales de Componentes
+        let html5QrcodeScanner = null;
+        let calendar = null;
+
+        // Inicialización al cargar la página
+        document.addEventListener('DOMContentLoaded', () => {
+            inicializarTabla();
+            inicializarSelectAlumnos();
+            inicializarCalendario();
+            // Pone la fecha de hoy por defecto en el panel de asistencia manual
+            document.getElementById('fechaAsistencia').value = new Date().toISOString().split('T')[0];
+        });
+
+        // NAVEGACIÓN ENTRE PESTAÑAS
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('bg-blue-800', 'bg-blue-900'));
+            
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            
+            if(tabName === 'asistencia') {
+                document.getElementById('btn-tab-asistencia').classList.add('bg-blue-800');
+                setTimeout(() => { calendar.render(); }, 150); // Forzar render del calendario por dimensiones
+            } else {
+                document.getElementById('btn-tab-estudiantes').classList.add('bg-blue-800');
+            }
+        }
+
+        // ==========================================
+        // OPERACIONES CRUD (ESTUDIANTES)
+        // ==========================================
+
+        function inicializarTabla(filtrados = null) {
+            const tbody = document.getElementById('tablaEstudiantesBody');
+            tbody.innerHTML = '';
+            const alumnosAProcesar = filtrados || listaEstudiantes;
+
+            if(alumnosAProcesar.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="6" class="text-center py-4 text-gray-400 font-medium">No se encontraron estudiantes</td></tr>`;
+                return;
+            }
+
+            alumnosAProcesar.forEach(est => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-gray-50 transition border-b border-gray-100";
+                tr.innerHTML = `
+                    <td class="px-4 py-3 font-mono font-semibold text-gray-900">${est.dni}</td>
+                    <td class="px-4 py-3 font-medium text-gray-900">${est.apellidos}, ${est.nombres}</td>
+                    <td class="px-4 py-3 text-center">
+                        <span class="px-2 py-1 text-xs font-bold rounded-full ${est.genero === 'M' ? 'bg-blue-100 text-blue-800' : 'bg-pink-100 text-pink-800'}">${est.genero}</span>
+                    </td>
+                    <td class="px-4 py-3 text-center">${est.edad} años</td>
+                    <td class="px-4 py-3 font-mono">${est.telefono}</td>
+                    <td class="px-4 py-3 text-center flex justify-center gap-2">
+                        <button onclick="editarEstudianteModal('${est.dni}')" class="text-amber-600 hover:text-amber-800 bg-amber-50 hover:bg-amber-100 p-2 rounded-lg transition" title="Editar">
+                            <i class="fa-solid fa-pen-to-square"></i>
+                        </button>
+                        <button onclick="eliminarEstudiante('${est.dni}')" class="text-rose-600 hover:text-rose-800 bg-rose-50 hover:bg-rose-100 p-2 rounded-lg transition" title="Eliminar">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function inicializarSelectAlumnos() {
+            const select = document.getElementById('selectAsistenciaAlumno');
+            select.innerHTML = '<option value="">-- Elija un alumno --</option>';
+            // Ordenar alfabéticamente para facilitar la selección manual
+            const copiaOrdenada = [...listaEstudiantes].sort((a,b) => a.apellidos.localeCompare(b.apellidos));
+            copiaOrdenada.forEach(est => {
+                const opt = document.createElement('option');
+                opt.value = est.dni;
+                opt.textContent = `${est.apellidos}, ${est.nombres} (${est.dni})`;
+                select.appendChild(opt);
+            });
+        }
+
+        function filtrarEstudiantes() {
+            const termino = document.getElementById('txtBuscar').value.toLowerCase().trim();
+            if(!termino) {
+                inicializarTabla();
+                return;
+            }
+            const filtrados = listaEstudiantes.filter(est => 
+                est.dni.includes(termino) || 
+                est.nombres.toLowerCase().includes(termino) || 
+                est.apellidos.toLowerCase().includes(termino)
+            );
+            inicializarTabla(filtrados);
+        }
+
+        // MODAL INTERACTIVO CON SWEETALERT2: REGISTRAR NUEVO ALUMNO
+        async function nuevoEstudianteModal() {
+            const { value: formValues } = await Swal.fire({
+                title: '<span class="text-emerald-600 font-bold flex items-center justify-center gap-2"><i class="fa-solid fa-user-plus"></i> Registrar Nuevo Estudiante</span>',
+                html: `
+                    <div class="space-y-3 text-left">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Documento Nacional de Identidad (DNI):</label>
+                            <input id="swal-dni" class="w-full p-2 border rounded-lg text-sm" placeholder="8 dígitos" maxlength="8">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Nombres:</label>
+                                <input id="swal-nombres" class="w-full p-2 border rounded-lg text-sm" placeholder="Ej. Juan Carlos">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Apellidos:</label>
+                                <input id="swal-apellidos" class="w-full p-2 border rounded-lg text-sm" placeholder="Ej. Pérez Gómez">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Género:</label>
+                                <select id="swal-genero" class="w-full p-2 border rounded-lg text-sm bg-white">
+                                    <option value="M">Masculino (M)</option>
+                                    <option value="F">Femenino (F)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Edad:</label>
+                                <input id="swal-edad" type="number" class="w-full p-2 border rounded-lg text-sm" placeholder="Años">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Número de Teléfono:</label>
+                            <input id="swal-telefono" class="w-full p-2 border rounded-lg text-sm" placeholder="9 dígitos" maxlength="9">
+                        </div>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: '<i class="fa-solid fa-floppy-disk mr-1"></i> Guardar Alumno',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#059669',
+                preConfirm: () => {
+                    const dni = document.getElementById('swal-dni').value.trim();
+                    const nombres = document.getElementById('swal-nombres').value.trim();
+                    const apellidos = document.getElementById('swal-apellidos').value.trim();
+                    const genero = document.getElementById('swal-genero').value;
+                    const edad = parseInt(document.getElementById('swal-edad').value);
+                    const telefono = document.getElementById('swal-telefono').value.trim();
+
+                    if (!/^\d{8}$/.test(dni)) { Swal.showValidationMessage('El DNI debe contener exactamente 8 números dígitos.'); return false; }
+                    if (!nombres || !apellidos) { Swal.showValidationMessage('Los nombres y apellidos son campos obligatorios.'); return false; }
+                    if (isNaN(edad) || edad <= 0) { Swal.showValidationMessage('Introduce una edad válida.'); return false; }
+                    if (!/^\d{9}$/.test(telefono)) { Swal.showValidationMessage('El teléfono debe tener 9 dígitos.'); return false; }
+                    if (listaEstudiantes.some(e => e.dni === dni)) { Swal.showValidationMessage('Este número de DNI ya se encuentra registrado.'); return false; }
+
+                    return { dni, nombres, apellidos, genero, edad, telefono };
+                }
+            });
+
+            if (formValues) {
+                listaEstudiantes.push(formValues);
+                actualizarComponentes();
+                Swal.fire('¡Operación Exitosa!', 'El estudiante ha sido registrado correctamente.', 'success');
+            }
+        }
+
+        // MODAL INTERACTIVO CON SWEETALERT2: EDITAR ALUMNO
+        async function editarEstudianteModal(dniTarget) {
+            const estudiante = listaEstudiantes.find(e => e.dni === dniTarget);
+            if(!estudiante) return;
+
+            const { value: formValues } = await Swal.fire({
+                title: '<span class="text-amber-600 font-bold flex items-center justify-center gap-2"><i class="fa-solid fa-user-pen"></i> Modificar Datos</span>',
+                html: `
+                    <div class="space-y-3 text-left">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-400 mb-1">DNI (No editable):</label>
+                            <input id="swal-dni" class="w-full p-2 border rounded-lg text-sm bg-gray-100 text-gray-500 cursor-not-allowed" value="${estudiante.dni}" readonly>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Nombres:</label>
+                                <input id="swal-nombres" class="w-full p-2 border rounded-lg text-sm" value="${estudiante.nombres}">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Apellidos:</label>
+                                <input id="swal-apellidos" class="w-full p-2 border rounded-lg text-sm" value="${estudiante.apellidos}">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Género:</label>
+                                <select id="swal-genero" class="w-full p-2 border rounded-lg text-sm bg-white">
+                                    <option value="M" ${estudiante.genero === 'M' ? 'selected' : ''}>Masculino (M)</option>
+                                    <option value="F" ${estudiante.genero === 'F' ? 'selected' : ''}>Femenino (F)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-600 mb-1">Edad:</label>
+                                <input id="swal-edad" type="number" class="w-full p-2 border rounded-lg text-sm" value="${estudiante.edad}">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-600 mb-1">Número de Teléfono:</label>
+                            <input id="swal-telefono" class="w-full p-2 border rounded-lg text-sm" value="${estudiante.telefono}" maxlength="9">
+                        </div>
+                    </div>
+                `,
+                focusConfirm: false,
+                showCancelButton: true,
+                confirmButtonText: '<i class="fa-solid fa-square-check mr-1"></i> Guardar Cambios',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#d97706',
+                preConfirm: () => {
+                    const nombres = document.getElementById('swal-nombres').value.trim();
+                    const apellidos = document.getElementById('swal-apellidos').value.trim();
+                    const genero = document.getElementById('swal-genero').value;
+                    const edad = parseInt(document.getElementById('swal-edad').value);
+                    const telefono = document.getElementById('swal-telefono').value.trim();
+
+                    if (!nombres || !apellidos) { Swal.showValidationMessage('Los nombres y apellidos son requeridos.'); return false; }
+                    if (isNaN(edad) || edad <= 0) { Swal.showValidationMessage('Introduce una edad válida.'); return false; }
+                    if (!/^\d{9}$/.test(telefono)) { Swal.showValidationMessage('El teléfono debe tener 9 dígitos.'); return false; }
+
+                    return { dni: estudiante.dni, nombres, apellidos, genero, edad, telefono };
+                }
+            });
+
+            if (formValues) {
+                const index = listaEstudiantes.findIndex(e => e.dni === dniTarget);
+                listaEstudiantes[index] = formValues;
+                actualizarComponentes();
+                Swal.fire('¡Modificado!', 'Los datos del estudiante se actualizaron correctamente.', 'success');
+            }
+        }
+
+        // ELIMINAR REGISTRO DE ESTUDIANTE
+        function eliminarEstudiante(dniTarget) {
+            const estudiante = listaEstudiantes.find(e => e.dni === dniTarget);
+            if(!estudiante) return;
+
+            Swal.fire({
+                title: '¿Estás completamente seguro?',
+                text: `Vas a remover del sistema a ${estudiante.apellidos}, ${estudiante.nombres}. Esta acción no se puede deshacer y borrará su historial.`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#e11d48',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Sí, eliminar registro',
+                cancelButtonText: 'Cancelar'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    // Remover de la lista de alumnos
+                    listaEstudiantes = listaEstudiantes.filter(e => e.dni !== dniTarget);
+                    // Remover sus asistencias vinculadas
+                    listaAsistencias = listaAsistencias.filter(a => a.dni !== dniTarget);
+                    
+                    actualizarComponentes();
+                    Swal.fire('Eliminado', 'El estudiante ha sido borrado del sistema.', 'success');
+                }
+            });
+        }
+
+        // Función de refresco global de datos en la UI
+        function actualizarComponentes() {
+            inicializarTabla();
+            inicializarSelectAlumnos();
+            refrescarEventosCalendario();
+        }
+
+        // ==========================================
+        // CONTROL DE ASISTENCIA Y FUNCIONES QR
+        // ==========================================
+
+        function inicializarCalendario() {
+            const calendarEl = document.getElementById('calendar');
+            calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'dayGridMonth',
+                locale: 'es',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: 'dayGridMonth,timeGridWeek'
+                },
+                buttonText: {
+                    today: 'Hoy',
+                    month: 'Mes',
+                    week: 'Semana'
+                },
+                events: function(fetchInfo, successCallback, failureCallback) {
+                    successCallback(mapearAsistenciasAEventos());
+                },
+                eventClick: function(info) {
+                    // Al pulsar un evento en el calendario, permite editarlo de forma interactiva
+                    gestionarEventoClick(info.event);
+                }
+            });
+            calendar.render();
+        }
+
+        function refrescarEventosCalendario() {
+            if(calendar) {
+                calendar.refetchEvents();
+            }
+        }
+
+        // Transforma nuestros datos locales al formato que FullCalendar requiere
+        function mapearAsistenciasAEventos() {
+            return listaAsistencias.map(asist => {
+                const estudiante = listaEstudiantes.find(e => e.dni === asist.dni);
+                const nombreCompleto = estudiante ? `${estudiante.apellidos}, ${estudiante.nombres}` : `DNI: ${asist.dni}`;
+                
+                let colorBase = '#059669'; // Verde para presente
+                if(asist.estado === 'Tardanza') colorBase = '#d97706'; // Ámbar
+                if(asist.estado === 'Falta') colorBase = '#dc2626'; // Rojo
+
+                return {
+                    id: `${asist.dni}_${asist.fecha}`,
+                    title: `${asist.estado === 'Presente' ? '✔' : asist.estado === 'Tardanza' ? '⏳' : '❌'} ${nombreCompleto}`,
+                    start: asist.fecha,
+                    allDay: true,
+                    backgroundColor: colorBase,
+                    borderColor: colorBase,
+                    extendedProps: { dni: asist.dni, fecha: asist.fecha, estado: asist.estado }
+                };
+            });
+        }
+
+        // Registrar o sobreescribir asistencia de forma manual desde el panel lateral
+        function guardarAsistenciaManual() {
+            const dni = document.getElementById('selectAsistenciaAlumno').value;
+            const fecha = document.getElementById('fechaAsistencia').value;
+            const estado = document.getElementById('estadoAsistencia').value;
+
+            if(!dni) {
+                Swal.fire('Atención', 'Por favor, selecciona un estudiante de la lista.', 'info');
+                return;
+            }
+            if(!fecha) {
+                Swal.fire('Atención', 'Por favor, introduce una fecha válida.', 'info');
+                return;
+            }
+
+            procesarRegistroAsistencia(dni, fecha, estado);
+        }
+
+        // Núcleo del procesamiento de asistencia (usado por QR y Manual)
+        function procesarRegistroAsistencia(dni, fecha, estado) {
+            const estudiante = listaEstudiantes.find(e => e.dni === dni);
+            if(!estudiante) {
+                Swal.fire('Error de Registro', `El DNI ${dni} leído no corresponde a ningún alumno en el padrón.`, 'error');
+                return false;
+            }
+
+            // Comprobar si ya existe registro en esa fecha para actualizarlo o crear uno nuevo
+            const indiceExistente = listaAsistencias.findIndex(a => a.dni === dni && a.fecha === fecha);
+
+            if(indiceExistente >= 0) {
+                listaAsistencias[indiceExistente].estado = estado;
+            } else {
+                listaAsistencias.push({ dni, fecha, estado });
+            }
+
+            refrescarEventosCalendario();
+            
+            Swal.fire({
+                title: 'Asistencia Registrada',
+                text: `${estudiante.apellidos}, ${estudiante.nombres} marcado como: ${estado}`,
+                icon: 'success',
+                timer: 2000,
+                showConfirmButton: false
+            });
+            return true;
+        }
+
+        // Modificar o eliminar la asistencia directamente haciendo click sobre el evento del calendario
+        function gestionarEventoClick(eventObj) {
+            const props = eventObj.extendedProps;
+            const estudiante = listaEstudiantes.find(e => e.dni === props.dni);
+            const nombre = estudiante ? `${estudiante.apellidos}, ${estudiante.nombres}` : props.dni;
+
+            Swal.fire({
+                title: 'Gestionar Registro de Asistencia',
+                html: `
+                    <div class="text-sm text-left space-y-2">
+                        <p><strong>Alumno:</strong> ${nombre}</p>
+                        <p><strong>Fecha:</strong> ${props.fecha}</p>
+                        <hr class="my-2">
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Cambiar Estado:</label>
+                        <select id="swal-cambiar-estado" class="w-full p-2 border rounded-lg bg-white text-sm">
+                            <option value="Presente" ${props.estado === 'Presente' ? 'selected' : ''}>Presente ✔️</option>
+                            <option value="Tardanza" ${props.estado === 'Tardanza' ? 'selected' : ''}>Tardanza ⏳</option>
+                            <option value="Falta" ${props.estado === 'Falta' ? 'selected' : ''}>Falta ❌</option>
+                        </select>
+                    </div>
+                `,
+                showCancelButton: true,
+                showDenyButton: true,
+                confirmButtonText: 'Actualizar',
+                denyButtonText: 'Eliminar Registro',
+                cancelButtonText: 'Cerrar',
+                confirmButtonColor: '#2563eb',
+                denyButtonColor: '#dc2626'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    const nuevoEstado = document.getElementById('swal-cambiar-estado').value;
+                    procesarRegistroAsistencia(props.dni, props.fecha, nuevoEstado);
+                } else if (result.isDenied) {
+                    // Acción: Eliminar el registro de asistencia específico
+                    listaAsistencias = listaAsistencias.filter(a => !(a.dni === props.dni && a.fecha === props.fecha));
+                    refrescarEventosCalendario();
+                    Swal.fire('Registro Removido', 'La asistencia ha sido borrada del calendario.', 'info');
+                }
+            });
+        }
+
+        // ==========================================
+        // CONTROL DEL LECTOR DE CÁMARA (QR)
+        // ==========================================
+        function encenderCamara() {
+            // Limpia instancias previas si existen
+            if (html5QrcodeScanner) {
+                detenerCamara();
+            }
+
+            html5QrcodeScanner = new Html5Qrcode("reader");
+            
+            const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+            
+            // Iniciar usando la cámara trasera del dispositivo móvil preferentemente ({ facingMode: "environment" })
+            html5QrcodeScanner.start(
+                { facingMode: "environment" }, 
+                config,
+                onQrCodeSuccess,
+                onQrCodeError
+            ).catch(err => {
+                console.error("Error al iniciar cámara: ", err);
+                Swal.fire('Error de Acceso', 'No se pudo acceder a la cámara. Asegúrate de otorgar los permisos en el navegador.', 'error');
+            });
+        }
+
+        function detenerCamara() {
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.stop().then(() => {
+                    document.getElementById('reader').innerHTML = "";
+                    html5QrcodeScanner = null;
+                }).catch(err => console.warn("Error al detener la cámara: ", err));
+            }
+        }
+
+        function onQrCodeSuccess(decodedText, decodedResult) {
+            // Se asume que el QR escaneado contiene únicamente el número de DNI del alumno
+            const dniEscaneado = decodedText.trim();
+            const fechaHoy = new Date().toISOString().split('T')[0];
+            
+            // Pausar temporalmente el scanner para evitar lecturas repetidas en bucle instantáneo
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.pause(true);
+            }
+
+            // Registrar automáticamente como "Presente" al leer el QR
+            const exito = procesarRegistroAsistencia(dniEscaneado, fechaHoy, "Presente");
+
+            // Reanudar la lectura de la cámara después de 3 segundos
+            setTimeout(() => {
+                if (html5QrcodeScanner) {
+                    html5QrcodeScanner.resume();
+                }
+            }, 3000);
+        }
+
+        function onQrCodeError(errorMessage) {
+            // Log interno silencioso para evitar alertas intrusivas durante el escaneo continuo por frames
+            console.log("Buscando código QR...");
+        }
+
+        // ==========================================
+        // EXPORTACIÓN DE RESPALDO (BACKUP JS)
+        // ==========================================
+        function exportarBackup() {
+            // Estructura el contenido del archivo con formato JS válido
+            const contenidoArchivo = `/**
+ * BACKUP DE DATOS - SISTEMA EDUCONTROL PRO
+ * Fecha de Generación: ${new Date().toLocaleString()}
+ */
+
+const BACKUP_ESTUDIANTES = ${JSON.stringify(listaEstudiantes, null, 4)};
+
+const BACKUP_ASISTENCIAS = ${JSON.stringify(listaAsistencias, null, 4)};
+
+console.log("Backup cargado correctamente. Estudiantes:", BACKUP_ESTUDIANTES.length, "Asistencias:", BACKUP_ASISTENCIAS.length);
+`;
+
+            // Crear un blob de datos en formato de texto plano / javascript
+            const blob = new Blob([contenidoArchivo], { type: 'application/javascript;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            
+            // Crear elemento enlace oculto de descarga
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            
+            const timestamp = new Date().toISOString().slice(0,10).replace(/-/g,"");
+            link.setAttribute("download", `backup_sistema_${timestamp}.js`);
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            Swal.fire('Backup Generado', 'Se descargó un archivo .js conteniendo la información de alumnos y asistencias.', 'success');
+        }
+    </script>
+</body>
+</html>
